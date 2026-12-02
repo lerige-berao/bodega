@@ -344,7 +344,7 @@ body {
     <section id="tvDrawer" hidden aria-label="Channel list">
       <h2>CHANNELS</h2>
       <ol id="tvList"></ol>
-      <p class="keys">Keyboard: ← → to zap, 1 to 9 for a channel, M mute, P power, + and − for volume, Esc to stand up. You can also swipe across the picture, tap the TV screen, or drop a video file on the page.</p>
+      <p class="keys">Keyboard: ← → to zap, 1 to 9 for a channel, M mute, P power, Esc to stand up. You can also swipe across the picture, tap the TV screen, or drop a video file on the page.</p>
     </section>
     <a id="tvLien" hidden target="_blank" rel="noopener noreferrer"><span class="nm"></span><span class="ou">Watch on YouTube ↗</span></a>
     <div id="tvRemote" role="toolbar" aria-label="Remote control">
@@ -357,8 +357,6 @@ body {
       </div>
       <span class="sep" aria-hidden="true"></span>
       <div class="grp">
-        <button id="tvVolDown" type="button" aria-label="Volume down">VOL −</button>
-        <button id="tvVolUp" type="button" aria-label="Volume up">VOL +</button>
         <button id="tvMute" type="button" aria-pressed="false">Mute</button>
       </div>
       <span class="sep" aria-hidden="true"></span>
@@ -1443,7 +1441,9 @@ body {
 
   // Où sont les tabourets (pixels du croquis, orientation), du juke-box vers le fond du bar. Le dessus du coussin est à 0,79 m.
   // Sur le dernier, un client est perché (voir la section PNJ).
-  var TABOURETS = [[825, 582, Math.PI], [940, 715, 2.16], [1055, 780, Math.PI], [1120, 780, Math.PI]];
+  // TABOURETS_CROQUIS : les quatre du croquis ; le troisième (le deuxième en partant de la droite, face au comptoir) a été retiré.
+  var TABOURETS_CROQUIS = [[825, 582, Math.PI], [940, 715, 2.16], [1055, 780, Math.PI], [1120, 780, Math.PI]], TABOURET_RETIRE = 2;
+  var TABOURETS = TABOURETS_CROQUIS.filter(function (t, i) { return i !== TABOURET_RETIRE; });
   // Tabourets de bar en bois : quatre pieds évasés, barreaux à deux hauteurs (ceux du bas ferrés de métal),
   // galette ronde rembourrée, en cuir sombre ou fauve
   (function () {
@@ -1462,11 +1462,12 @@ body {
       });
     });
     var seat = lathe([[0, H + 0.025], [0.15, H + 0.025], [0.172, H + 0.04], [0.176, H + 0.07], [0.165, H + 0.095], [0.12, H + 0.108], [0, H + 0.112]], 12);
-    var spots = TABOURETS.map(function (s, i) {
-      var c = P(s[0], s[1]);
+    var spots = TABOURETS_CROQUIS.map(function (s, i) {
+      var c = P(s[0], s[1]), ry = s[2] + (rnd() - 0.5) * 0.5;       // tiré même pour celui qu'on a retiré : le reste du bar ne change pas
+      if (i === TABOURET_RETIRE) return null;
       collide(c, c, 0.17, 0.79);
-      return { x: c[0], y: 0, z: c[1], ry: s[2] + (rnd() - 0.5) * 0.5, c: i % 2 ? 0xb4692c : 0x30261f };
-    });
+      return { x: c[0], y: 0, z: c[1], ry: ry, c: i % 2 ? 0xb4692c : 0x30261f };
+    }).filter(function (s) { return s; });
     var plainSpots = spots.map(function (s) { return { x: s.x, y: s.y, z: s.z, ry: s.ry }; });
     inst(merged(wood), M.stoolWood, plainSpots); inst(merged(metal), M.chrome, plainSpots); inst(seat, M.plain, spots);
   })();
@@ -2659,11 +2660,14 @@ body {
   // Pour une nouvelle chaîne : ajouter une ligne avec son nom et le lien vers la version complète.
   var TELE_CHAINES = [
     { fichier: 'tv-01.mp4', boucle: 'tv-01-boucle.jpg', nom: 'JODENJI - BIGVOL (FT. ALIOCHA)', lien: 'https://youtu.be/JQlYuhWJyC0' },
-    { fichier: 'tv-02.mp4', boucle: 'tv-02-boucle.jpg', nom: 'JODENJI - BA BEO', lien: 'https://youtu.be/5lXaqdhWKMY' },
-    { fichier: 'tv-03.mp4', boucle: 'tv-03-boucle.jpg', nom: 'JODENJI - TALL TALE XYSTEM', lien: 'https://youtu.be/rrm6CrLBDxk' },
     { fichier: 'tv-04.mp4', boucle: 'tv-04-boucle.jpg', nom: 'SABBA - 23', lien: 'https://youtu.be/8d6g8zgTgQY' },
+    { fichier: 'tv-02.mp4', boucle: 'tv-02-boucle.jpg', nom: 'JODENJI - BA BEO', lien: 'https://youtu.be/5lXaqdhWKMY' },
     { fichier: 'tv-05.mp4', boucle: 'tv-05-boucle.jpg', nom: 'JODENJI X LE RIGE - PAIE!', lien: 'https://youtu.be/JItZEnIG8Q8' },
-    { fichier: 'tv-06.mp4', boucle: 'tv-06-boucle.jpg', nom: 'JODENJI X LE RIGE - BIRD-MAN', lien: 'https://youtu.be/EokMaTC_j2o' }
+    { fichier: 'tv-07.mp4', boucle: 'tv-07-boucle.jpg', nom: 'LE RIGE - BEE', lien: 'https://youtu.be/w0AhVDErRDU' },
+    { fichier: 'tv-09.mp4', boucle: 'tv-09-boucle.jpg', nom: 'PL.F - WAY BACK', lien: 'https://youtu.be/OKPlvdXK0_Y' },
+    { fichier: 'tv-08.mp4', boucle: 'tv-08-boucle.jpg', nom: 'LE RIGE X JODENJI - MAGICFRYPAN', lien: 'https://youtu.be/aipReKdHPSI' },
+    { fichier: 'tv-06.mp4', boucle: 'tv-06-boucle.jpg', nom: 'JODENJI X LE RIGE - BIRD-MAN', lien: 'https://youtu.be/EokMaTC_j2o' },
+    { fichier: 'tv-03.mp4', boucle: 'tv-03-boucle.jpg', nom: 'JODENJI - TALL TALE XYSTEM', lien: 'https://youtu.be/rrm6CrLBDxk' }
   ];
   var TELE = (function () {
     function $(id) { return document.getElementById(id); }
@@ -2682,8 +2686,8 @@ body {
     glowL.position.set(TVW.cx + TVW.nx * 0.95, TVW.y, TVW.cz + TVW.nz * 0.95); scene.add(glowL);
 
     var power = true, muted = false, gesture = false, seated = false, dirty = true, lastDraw = 0, onLeave = null;
-    var volume = store.get('bodega-tv-volume', 0.7);
-    var staticUntil = 0, osdUntil = 0, volUntil = 0, offDrawn = false;
+    var volume = 0.7;                                             // fixe : la télécommande n'a plus de boutons de volume (celui de l'appareil suffit)
+    var staticUntil = 0, osdUntil = 0, offDrawn = false;
     var names = store.get('bodega-tv-names', {});
 
     var noises = [];
@@ -2727,52 +2731,14 @@ body {
       g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(SW / 2 - 1, 0, 2, SH);
     })();
 
-    /* ---------- chaînes intégrées ---------- */
+    /* ---------- la neige de secours ---------- */
     function pad(n) { return (n < 10 ? '0' : '') + n; }
-    function drawMire(g) {
-      var cols = ['#c8c8c8', '#c8c800', '#00c8c8', '#00c800', '#c800c8', '#c80000', '#0000c8'];
-      var rev = ['#0000c8', '#101010', '#c800c8', '#101010', '#00c8c8', '#101010', '#c8c8c8'];
-      var bw = SW / 7, i;
-      for (i = 0; i < 7; i++) {
-        g.fillStyle = cols[i]; g.fillRect(Math.round(i * bw), 0, Math.ceil(bw) + 1, SH * 0.66);
-        g.fillStyle = rev[i]; g.fillRect(Math.round(i * bw), SH * 0.66, Math.ceil(bw) + 1, SH * 0.09);
-      }
-      for (i = 0; i < 8; i++) {
-        var v = Math.round(i * 255 / 7); g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-        g.fillRect(Math.round(i * SW / 8), SH * 0.75, Math.ceil(SW / 8) + 1, SH * 0.25);
-      }
-      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
-      g.beginPath(); g.arc(SW / 2, SH / 2, SH * 0.44, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = '#080808'; g.fillRect(SW * 0.22, SH * 0.31, SW * 0.56, SH * 0.36);
-      var d = new Date();
-      txt(g, 'BODEGA TV', SW / 2, SH * 0.34, 50, '#f4f4f4', 'center');
-      txt(g, pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()), SW / 2, SH * 0.51, 38, '#6dff7a', 'center');
-    }
-    var logo = { x: 60, y: 50, vx: 62, vy: 47, w: 168, h: 58, c: 0, last: 0 };
-    var logoCols = ['#ff5b4a', '#ffd84a', '#5be0ff', '#7dff7a', '#ff7ae0', '#ffffff'];
-    function drawLogo(g, now) {
-      var dt = Math.min(0.1, (now - logo.last) / 1000 || 0); logo.last = now;
-      if (!CALM) {
-        logo.x += logo.vx * dt; logo.y += logo.vy * dt;
-        if (logo.x < 0) { logo.x = 0; logo.vx = -logo.vx; logo.c++; }
-        if (logo.x + logo.w > SW) { logo.x = SW - logo.w; logo.vx = -logo.vx; logo.c++; }
-        if (logo.y < 0) { logo.y = 0; logo.vy = -logo.vy; logo.c++; }
-        if (logo.y + logo.h > SH) { logo.y = SH - logo.h; logo.vy = -logo.vy; logo.c++; }
-      }
-      g.fillStyle = '#050505'; g.fillRect(0, 0, SW, SH);
-      var col = logoCols[logo.c % logoCols.length];
-      g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(logo.x + 2, logo.y + 2, logo.w - 4, logo.h - 4);
-      txt(g, 'BODEGA', logo.x + logo.w / 2, logo.y + 5, 52, col, 'center');
-    }
     function drawSnow(g) { drawNoise(g, 0.15); plate(g, ['NO SIGNAL'], 40); }
 
-    var builtins = [
-      { kind: 'gen', name: 'TEST CARD', draw: drawMire },
-      { kind: 'gen', name: 'STANDBY', draw: drawLogo },
-      { kind: 'gen', name: 'STATIC', draw: drawSnow }
-    ];
-    var videos = [], current = builtins[0], userZapped = false;
-    function list() { return videos.concat(builtins); }
+    // Il n'y a plus de chaînes intégrées dans la liste : seulement les clips. La neige ne sert que de secours, quand aucune vidéo n'est là.
+    var secours = { kind: 'gen', name: 'NO SIGNAL', draw: drawSnow };
+    var videos = [], current = secours, userZapped = false;
+    function list() { return videos.length ? videos.slice() : [secours]; }
     function syncLien() {                                         // sous l'écran : le nom de la chaîne et son lien, quand elle en a un
       var a = $('tvLien'), ok = power && current.kind === 'video' && !!current.lien;
       a.hidden = !ok;
@@ -2842,13 +2808,7 @@ body {
     }
     function setMuted(m) {
       muted = m; if (current.kind === 'video') current.el.muted = silent();
-      volUntil = performance.now() + 1800; syncButtons(); dirty = true;
-    }
-    function setVolume(v) {
-      volume = Math.max(0, Math.min(1, Math.round(v * 10) / 10)); store.set('bodega-tv-volume', volume);
-      if (muted && v > 0) muted = false;
-      if (current.kind === 'video') { current.el.volume = volume; current.el.muted = silent(); }
-      volUntil = performance.now() + 1800; syncButtons(); dirty = true;
+      syncButtons(); dirty = true;
     }
 
     /* ---------- dessin de l'écran ---------- */
@@ -2880,13 +2840,6 @@ body {
         txt(g, current.name.slice(0, 34), SW - 16, 70, 30, '#6dff7a', 'right');
       }
       if (seated && current.kind === 'video' && (muted || !gesture)) txt(g, muted ? 'MUTE' : 'SOUND: TAP THE SCREEN', 14, 8, 30, '#ff6a55', 'left');
-      if (now < volUntil && !muted) {
-        txt(g, 'VOL', 14, SH - 44, 30, '#6dff7a', 'left');
-        for (var k = 0; k < 10; k++) {
-          g.fillStyle = '#000'; g.fillRect(70 + k * 16 + 2, SH - 36 + 2, 10, 20);
-          g.fillStyle = k < Math.round(volume * 10) ? '#6dff7a' : 'rgba(109,255,122,.25)'; g.fillRect(70 + k * 16, SH - 36, 10, 20);
-        }
-      }
       return true;
     }
     var tiny = document.createElement('canvas'); tiny.width = 8; tiny.height = 8;
@@ -2985,7 +2938,7 @@ body {
       var i = videos.indexOf(ch); if (i < 0) return;
       if (ch.el.parentNode) ch.el.parentNode.removeChild(ch.el);
       videos.splice(i, 1);
-      if (current === ch) { current = videos[0] || builtins[0]; dirty = true; }
+      if (current === ch) { current = videos[0] || secours; dirty = true; }
       renderList(); syncLien(); boucles();
     }
     if (videos.length) { current = videos[0]; renderList(); syncLien(); boucles(); }
@@ -3051,7 +3004,7 @@ body {
       if (ch.el.parentNode) ch.el.parentNode.removeChild(ch.el);
       videos.splice(i, 1);
       if (ch.blobUrl) URL.revokeObjectURL(ch.blobUrl);
-      if (wasCurrent) { var l = list(); current = builtins[0]; tune(l[Math.min(i, l.length - 1)]); }
+      if (wasCurrent) { var l = list(); current = secours; tune(l[Math.min(i, l.length - 1)]); }
       else renderList();
       if (ch.assetId && assetsNS) {
         delete names[ch.assetId]; store.set('bodega-tv-names', names);
@@ -3071,8 +3024,6 @@ body {
     $('tvPower').addEventListener('click', function () { setPower(!power); });
     $('tvPrev').addEventListener('click', function () { step(-1); });
     $('tvNext').addEventListener('click', function () { step(1); });
-    $('tvVolDown').addEventListener('click', function () { setVolume(volume - 0.1); });
-    $('tvVolUp').addEventListener('click', function () { setVolume(volume + 0.1); });
     $('tvMute').addEventListener('click', function () { setMuted(!muted); });
     $('tvListBtn').addEventListener('click', function () {
       var d = $('tvDrawer'); d.hidden = !d.hidden; this.setAttribute('aria-expanded', String(!d.hidden));
@@ -3090,8 +3041,6 @@ body {
       else if (k === 'ArrowLeft' || k === 'ArrowDown') { step(-1); e.preventDefault(); }
       else if (k === 'm' || k === 'M') setMuted(!muted);
       else if (k === 'p' || k === 'P') setPower(!power);
-      else if (k === '+' || k === '=' || e.code === 'NumpadAdd') setVolume(volume + 0.1);
-      else if (k === '-' || e.code === 'NumpadSubtract') setVolume(volume - 0.1);
       else if (chiffre || /^[1-9]$/.test(k)) { var ch = list()[+(chiffre ? chiffre[1] : k) - 1]; if (ch) { userZapped = true; tune(ch); } }
       else if (k === 'Escape' && !$('tvDrawer').hidden) closeDrawer();
       else return false;
