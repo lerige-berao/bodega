@@ -1719,7 +1719,22 @@ body {
       if (hint.textContent === avant) hint.textContent = aideMarche();
     }, function () {});
   } catch (e) {}
+  // Le panneau des commandes reste affiché tant que le visiteur ne s'est pas déplacé ET n'a pas tourné la tête, une fois chacun.
+  // D'ici là, un clic ou un pas ne l'efface plus (geste) ; un message passager ou un écran le cache (used), et il revient dès
+  // qu'on est de nouveau libre dans la salle (aideRevient, à chaque image).
+  var AIDE = { marche: 0, regard: 0, faite: false, pas: 0.4, tour: 0.2, note: 0 };   // 40 cm de marche, 0,2 rad (11°) de regard
+  function aideTexte() { return coarse ? 'Left thumb: walk · Right thumb: look' : aideMarche(); }
   function used() { hint.classList.add('gone'); }
+  function geste() { if (AIDE.faite) used(); }
+  function aideVue(marche, regard) {
+    if (AIDE.faite) return;
+    AIDE.marche += marche; AIDE.regard += regard;
+    if (AIDE.marche >= AIDE.pas && AIDE.regard >= AIDE.tour) { AIDE.faite = true; if (performance.now() > AIDE.note) used(); }
+  }
+  function aideRevient(now, libre) {
+    if (AIDE.faite || !libre || now < AIDE.note || !hint.classList.contains('gone')) return;
+    hint.textContent = aideTexte(); hint.classList.remove('gone');
+  }
 
   window.addEventListener('keydown', function (e) {
     if (jbState() !== 'room') return;                           // le mini-jeu du juke-box a la main
@@ -1749,6 +1764,7 @@ body {
     if (BOIRE.actif || ARCH.actif || TOILE.etat !== 'salle' || ASSISE.etat === 'vers') return;   // on boit, on entre aux archives, on regarde un tableau, on est en train de s'asseoir : le regard est tenu
     yaw -= dx * k; pitch -= dy * k;
     pitch = Math.max(-1.25, Math.min(1.25, pitch));
+    aideVue(0, Math.abs(dx * k) + Math.abs(dy * k));
   }
 
   var stickEl = document.getElementById('stick'), knobEl = document.getElementById('knob');
@@ -1756,7 +1772,7 @@ body {
   function placeAt(el, x, y) { el.style.left = x + 'px'; el.style.top = y + 'px'; }
 
   stage.addEventListener('pointerdown', function (e) {
-    used();
+    geste();
     if (tele.etat !== 'salle') {                                // assis : un glissé zappe, un toucher sur l'écran de la télé aussi
       if (tele.etat === 'assis' && e.target === canvas) tvDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
       return;
@@ -1952,7 +1968,7 @@ body {
   useBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
   useBtn.addEventListener('click', utiliser);
   function note(msg) {                                           // message passager en bas de l'écran
-    hint.textContent = msg; hint.classList.remove('gone');
+    hint.textContent = msg; hint.classList.remove('gone'); AIDE.note = performance.now() + 7000;
     clearTimeout(hintTimer); hintTimer = setTimeout(used, 7000);
   }
   // Le tiroir : une fois déverrouillé par le mini-jeu, il s'ouvre dès le retour dans la salle, et le regard descend vers lui
@@ -3621,13 +3637,15 @@ body {
     var s = busy || pose ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
     var n = Math.sqrt(f * f + s * s);
     if (n > 0.01) {
-      used();
+      geste();
       if (n > 1) { f /= n; s /= n; }
-      var sin = Math.sin(yaw), cos = Math.cos(yaw);
+      var sin = Math.sin(yaw), cos = Math.cos(yaw), ax = pos.x, az = pos.z;
       pos.x += (-sin * f + cos * s) * SPEED * dt;
       pos.z += (-cos * f - sin * s) * SPEED * dt;
       resolve();
+      aideVue(Math.sqrt((pos.x - ax) * (pos.x - ax) + (pos.z - az) * (pos.z - az)), 0);   // le chemin vraiment fait (un mur peut l'arrêter)
     }
+    aideRevient(now, !busy && !pose && !tr);
     if (!busy) stepDrawer(dt);
     canUse = !busy && !pose && nearJuke();
     var visee = busy || pose ? null : toileVisee();             // un tableau devant les yeux ?
@@ -3696,7 +3714,7 @@ body {
     requestAnimationFrame(frame);
   }
   // Petit accès pour les essais : placer la caméra
-  window.bodega = { ARCH: ARCH, entrerArchives: entrerArchives, presArchives: nearArchive, archivesIci: archivesIci, noterRetour: noterRetour, cam: function (x, z, y, p) { pos.x = x; pos.z = z; yaw = y; pitch = p || 0; }, P: P, colliders: colliders, radius: RADIUS, barman: barman, assis: assis, BARMAN: BARMAN, COUPLE: COUPLE, JUKE: JUKE, BOOM: BOOM, exploser: exploser, cdSalle: function () { return { cd: CD_SALLE.vu, peintures: CD_SALLE.n }; }, lueur: function () { return jukeLight.intensity; }, SKILL: SKILL, MISSION: MISSION, pipiLibre: function () { debloquerPipi(true); }, surCarreaux: surCarreaux, signaux: function () { return signaux; }, annonces: function () { return annonces; }, voix: function () { return voixCtx; }, BOIRE: BOIRE, biereVisee: biereVisee, mainBiere: mainBiere, pnjVise: pnjVise, utiliser: utiliser, use: function () { return useFor; }, pipi: pipi, tireuse: tireuse,
+  window.bodega = { ARCH: ARCH, entrerArchives: entrerArchives, presArchives: nearArchive, archivesIci: archivesIci, noterRetour: noterRetour, cam: function (x, z, y, p) { pos.x = x; pos.z = z; yaw = y; pitch = p || 0; }, P: P, colliders: colliders, radius: RADIUS, barman: barman, assis: assis, BARMAN: BARMAN, COUPLE: COUPLE, JUKE: JUKE, BOOM: BOOM, exploser: exploser, aide: function () { return { marche: AIDE.marche, regard: AIDE.regard, faite: AIDE.faite, visible: !hint.classList.contains('gone'), texte: hint.textContent }; }, cdSalle: function () { return { cd: CD_SALLE.vu, peintures: CD_SALLE.n }; }, lueur: function () { return jukeLight.intensity; }, SKILL: SKILL, MISSION: MISSION, pipiLibre: function () { debloquerPipi(true); }, surCarreaux: surCarreaux, signaux: function () { return signaux; }, annonces: function () { return annonces; }, voix: function () { return voixCtx; }, BOIRE: BOIRE, biereVisee: biereVisee, mainBiere: mainBiere, pnjVise: pnjVise, utiliser: utiliser, use: function () { return useFor; }, pipi: pipi, tireuse: tireuse,
     // les tableaux : état ('salle', 'vers', 'devant', 'retour'), celui qu'on regarde, et de quoi les ouvrir pour les essais
     siege: { etat: function () { return ASSISE.etat; }, nom: function () { return ASSISE.qui ? ASSISE.qui.nom : null; }, oeil: function () { return oeil; },
              liste: SIEGES, vise: function () { var c = siegeVise(); return c ? { i: SIEGES.indexOf(c.S), genre: c.S.genre, x: c.x, z: c.z, net: c.net } : null; },
