@@ -2688,12 +2688,14 @@ body {
   //     charge avec la page ; les autres attendent qu'on zappe ;
   //   la vidéo (tv-01.mp4) : le clip entier, avec le son, qui ne se charge que lorsqu'on s'assoit devant la télé.
   // Pour une nouvelle chaîne : ajouter une ligne avec son nom et le lien vers la version complète.
+  // Une émission longue se coupe en parties qui s'enchaînent — parties: [[fichier, durée en secondes], …] à la place de fichier —
+  // pour que le navigateur n'ait à recevoir que l'index de la partie du moment.
   var TELE_CHAINES = [
     { fichier: 'tv-01.mp4', boucle: 'tv-01-boucle.jpg', nom: 'JODENJI - BIGVOL (FT. ALIOCHA)', lien: 'https://youtu.be/JQlYuhWJyC0' },
     { fichier: 'tv-04.mp4', boucle: 'tv-04-boucle.jpg', nom: 'SABBA - 23', lien: 'https://youtu.be/8d6g8zgTgQY' },
     { fichier: 'tv-02.mp4', boucle: 'tv-02-boucle.jpg', nom: 'JODENJI - BA BEO', lien: 'https://youtu.be/5lXaqdhWKMY' },
     { fichier: 'tv-05.mp4', boucle: 'tv-05-boucle.jpg', nom: 'JODENJI X LE RIGE - PAIE!', lien: 'https://youtu.be/JItZEnIG8Q8' },
-    { fichier: 'tv-10.mp4', boucle: 'tv-10-boucle.jpg', nom: 'UP THE FLAT RADIO#57', lien: 'https://youtu.be/SrXQ1kvkdVE' },
+    { parties: [['tv-10-1.mp4', 1800.0], ['tv-10-2.mp4', 1800.0], ['tv-10-3.mp4', 1800.0], ['tv-10-4.mp4', 1699.73]], boucle: 'tv-10-boucle.jpg', nom: 'UP THE FLAT RADIO#57', lien: 'https://youtu.be/SrXQ1kvkdVE' },
     { fichier: 'tv-07.mp4', boucle: 'tv-07-boucle.jpg', nom: 'LE RIGE - BEE', lien: 'https://youtu.be/w0AhVDErRDU' },
     { fichier: 'tv-09.mp4', boucle: 'tv-09-boucle.jpg', nom: 'PL.F - WAY BACK', lien: 'https://youtu.be/OKPlvdXK0_Y' },
     { fichier: 'tv-08.mp4', boucle: 'tv-08-boucle.jpg', nom: 'LE RIGE X JODENJI - MAGICFRYPAN', lien: 'https://youtu.be/aipReKdHPSI' },
@@ -2782,32 +2784,76 @@ body {
       return n.slice(0, 28) || 'VIDEO';
     }
     function silent() { return muted || !gesture || !seated; }      // le son ne sort que quand on est assis devant la télé
-    function addVideo(url, name, assetId, blobUrl, paresseux) {
+    function addVideo(url, name, assetId, blobUrl, paresseux, parties) {
       var v = document.createElement('video');
-      v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = true; v.muted = true; v.preload = paresseux ? 'none' : 'metadata'; v.src = url;
+      v.playsInline = true; v.setAttribute('playsinline', ''); v.loop = !parties; v.muted = true; v.preload = paresseux ? 'none' : 'metadata'; v.src = parties ? parties[0][0] : url;
       $('tvVault').appendChild(v);
       var ch = { kind: 'video', name: name, el: v, assetId: assetId || null, blobUrl: blobUrl || null,
                  t0: performance.now(), state: assetId ? 'saved' : 'session', broken: false, sure: false };
+      if (parties) {                                                // une émission longue, coupée en parties qui s'enchaînent
+        ch.parties = parties.map(function (p) { return { src: p[0], d: p[1] }; }); ch.k = 0; ch.suite = null;
+        ch.total = ch.parties.reduce(function (t, p) { return t + p.d; }, 0);
+        v.addEventListener('ended', function () {                   // la partie est finie : la suivante prend sa place et repart
+          partie(ch, (ch.k + 1) % ch.parties.length);
+          if (current === ch && power) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+        });
+      }
       v.addEventListener('error', function () { ch.broken = true; renderList(); dirty = true; });
       videos.push(ch); renderList();
       return ch;
     }
-    function playCurrent() {
-      if (!power || current.kind !== 'video') return;
-      var ch = current, v = ch.el;
-      // chaque chaîne « diffuse » en continu : on la retrouve là où elle en serait
+    function partie(ch, k) {                                        // met la partie k sur la vidéo de la chaîne
+      if (ch.k === k) return;
+      ch.k = k;
+      if (ch.suite) { ch.suite.removeAttribute('src'); try { ch.suite.load(); } catch (e) {} ch.suite = null; }
+      ch.el.src = ch.parties[k].src;
+    }
+    function annoncer(ch) {                                         // la partie suivante approche : son index est demandé d'avance, l'enchaînement sera court
+      var a = document.createElement('video'); a.muted = true; a.preload = 'metadata';
+      a.src = ch.parties[(ch.k + 1) % ch.parties.length].src; ch.suite = a;
+    }
+    // Chaque chaîne « diffuse » en continu depuis l'arrivée dans le bar : antenne() dit où elle en est — la partie et la seconde.
+    function antenne(ch) {
+      var e = (performance.now() - ch.t0) / 1000, v = ch.el;
+      if (ch.parties) {
+        var x = e % ch.total, k = 0;
+        while (k < ch.parties.length - 1 && x >= ch.parties[k].d) { x -= ch.parties[k].d; k++; }
+        return { k: k, t: x };
+      }
+      return isFinite(v.duration) && v.duration > 1 ? { k: 0, t: e % v.duration } : null;
+    }
+    function caler(ch, encore) {                                    // on la retrouve là où elle en serait
+      var v = ch.el, a0 = antenne(ch);
+      if (ch.parties && a0) partie(ch, a0.k);
       var sync = function () {
         try {
-          if (isFinite(v.duration) && v.duration > 1 && v.seekable && v.seekable.length) {
-            var target = ((performance.now() - ch.t0) / 1000) % v.duration;
+          var a = antenne(ch);
+          if (!a || (ch.parties && a.k !== ch.k)) return;           // la partie a changé pendant le chargement : la prochaine lecture recalera
+          if (v.seekable && v.seekable.length) {
+            var target = Math.min(a.t, v.duration - 0.25);
             if (Math.abs(v.currentTime - target) > 0.75 && target <= v.seekable.end(v.seekable.length - 1)) v.currentTime = target;
           }
         } catch (e) {}
       };
-      if (v.readyState >= 1) sync(); else v.addEventListener('loadedmetadata', function once() { v.removeEventListener('loadedmetadata', once); if (current === ch) sync(); });
+      if (v.readyState >= 1) sync(); else v.addEventListener('loadedmetadata', function once() { v.removeEventListener('loadedmetadata', once); if (encore()) sync(); });
+    }
+    function playCurrent() {
+      if (!power || current.kind !== 'video') return;
+      var ch = current, v = ch.el;
+      caler(ch, function () { return current === ch; });
       v.volume = volume; v.muted = silent();
       var p = v.play();
       if (p && p.catch) p.catch(function () { v.muted = true; var q = v.play(); if (q && q.catch) q.catch(function () {}); });
+    }
+    // Charger en avance : l'index de la vidéo et l'image du moment, sans la lire. Pour la chaîne à l'antenne dès qu'on s'approche
+    // de la télé, et pour ses deux voisines une fois assis : s'asseoir et zapper tombent sur une vidéo déjà prête. Une fois par chaîne.
+    function prechauffer(ch) {
+      if (!ch || ch.kind !== 'video' || !ch.fixe || ch.broken || ch.chaud) return;
+      ch.chaud = true;
+      var v = ch.el;
+      if (v.preload === 'none') v.preload = 'metadata';
+      caler(ch, function () { return v.paused; });
+      if (v.readyState === 0 && v.networkState !== 2) { try { v.load(); } catch (e) {} }   // certains navigateurs n'entament rien tant qu'on ne le leur demande pas
     }
     // Les boucles ne se chargent pas toutes avec la page : celle de la chaîne à l'antenne d'abord ; assis, celles des deux
     // chaînes voisines aussi, pour que le zapping tombe tout de suite sur une image.
@@ -2815,7 +2861,10 @@ body {
     function boucles() {
       var l = list(), i = l.indexOf(current);
       chargerBoucle(current);
-      if (seated && i >= 0) { chargerBoucle(l[(i + 1) % l.length]); chargerBoucle(l[(i + l.length - 1) % l.length]); }
+      if (seated && i >= 0) {
+        chargerBoucle(l[(i + 1) % l.length]); chargerBoucle(l[(i + l.length - 1) % l.length]);
+        prechauffer(l[(i + 1) % l.length]); prechauffer(l[(i + l.length - 1) % l.length]);   // et leurs vidéos se préparent
+      }
     }
     function tune(ch, quiet) {
       if (!ch) return;
@@ -2888,9 +2937,13 @@ body {
         glowL.intensity += ((0.15 + lum * 0.95) - glowL.intensity) * 0.35;
       } catch (e) {}
     }
-    // Appelée à chaque image de la salle. visible = la télé est devant le joueur.
+    // Appelée à chaque image de la salle. visible = la télé est devant le joueur ; proche = il s'en approche (moins de 4 m).
     // Assis : 30 images par seconde. Dans la salle : une douzaine, et rien du tout quand on lui tourne le dos.
-    function tick(now, visible) {
+    function tick(now, visible, proche) {
+      if (proche && power) prechauffer(current);                    // on vient vers la télé : sa vidéo se prépare
+      if (current.kind === 'video' && current.parties && !current.suite && !current.el.paused) {
+        var fin = current.el.duration - current.el.currentTime; if (isFinite(fin) && fin < 30) annoncer(current);
+      }
       if (current.kind === 'video' && power) {                      // la vidéo ne tourne que si quelqu'un peut la voir
         if ((current.fixe ? seated : (seated || visible)) && document.visibilityState !== 'hidden') { if (current.el.paused && !current.broken) playCurrent(); }   // une chaîne du site : sa vidéo ne tourne qu'assis
         else if (!current.el.paused) current.el.pause();
@@ -2956,14 +3009,14 @@ body {
     // Les chaînes du site passent d'abord. La première est à l'antenne dès l'arrivée : debout dans le bar, on voit sa
     // boucle ; sa vidéo ne se charge que lorsqu'on s'assoit (voir tick).
     TELE_CHAINES.forEach(function (c) {
-      var ch = addVideo(c.fichier, c.nom, null, null, true);
+      var ch = addVideo(c.fichier, c.nom, null, null, true, c.parties);
       ch.state = 'site'; ch.fixe = true; ch.lien = /^https:\/\//.test(c.lien || '') ? c.lien : null;
       if (c.boucle) {
         ch.boucle = { img: new Image(), src: c.boucle, n: c.images || 48, col: c.colonnes || 8, ips: c.ips || 8 };   // src : pas encore demandée
         ch.boucle.img.onload = function () { dirty = true; };
       }
       // une chaîne dont la vidéo n'est pas posée à côté de la page disparaît de la liste, sans bruit
-      if (window.fetch && location.protocol !== 'file:') fetch(c.fichier, { method: 'HEAD' }).then(function (rep) { if (rep.status === 404) oublier(ch); }, function () {});
+      if (window.fetch && location.protocol !== 'file:') fetch(c.parties ? c.parties[0][0] : c.fichier, { method: 'HEAD' }).then(function (rep) { if (rep.status === 404) oublier(ch); }, function () {});
     });
     function oublier(ch) {
       var i = videos.indexOf(ch); if (i < 0) return;
@@ -3100,7 +3153,10 @@ body {
 
     return {
       tick: tick, key: key, geste: geste, toast: toast, tune: tune, step: step, list: list, setPower: setPower, addFiles: addFiles, screenCanvas: screenCanvas,
+      avancer: function (s) { videos.forEach(function (c) { c.t0 -= s * 1000; }); },   // pour les essais : l'antenne avance de s secondes
       etat: function () { return { power: power, muted: muted, volume: volume, chaine: list().indexOf(current) + 1, nom: current.name, assis: seated,
+          partie: current.parties ? current.k + 1 : 0, temps: current.kind === 'video' ? current.el.currentTime : 0, suite: !!current.suite,
+          chaudes: list().map(function (c, i) { return c.chaud ? i + 1 : 0; }).filter(Boolean),
           image: current.kind !== 'video' ? 'mire' : (current.boucle && current.boucle.img.naturalWidth && !(seated && current.el.readyState >= 2)) ? 'boucle' : 'vidéo' }; },
       quitter: function (fn) { onLeave = fn; },
       // S'asseoir devant la télé ou s'en lever : la télécommande à boutons apparaît, le son sort
@@ -3690,7 +3746,8 @@ body {
     }
     (function () {                                               // la télé : son image n'est refaite que si on l'a devant soi
       var vx = TVW.cx - camera.position.x, vz = TVW.cz - camera.position.z, vd = Math.sqrt(vx * vx + vz * vz) || 1;
-      TELE.tick(now, (-Math.sin(camera.rotation.y) * vx - Math.cos(camera.rotation.y) * vz) / vd > 0.25);
+      var devant = (-Math.sin(camera.rotation.y) * vx - Math.cos(camera.rotation.y) * vz) / vd > 0.25;
+      TELE.tick(now, devant, devant && vd < 4);
     })();
     if (pipi) {
       pipi.maj(dt, busy || pose ? null : moi);                          // pas de nouveau jet pendant le trajet vers le juke-box ou la télé
@@ -3725,7 +3782,7 @@ body {
              etat: function () { return TOILE.etat; }, nom: function () { return TOILE.qui ? TOILE.qui.nom : ''; }, artiste: function () { return TOILE.qui ? TOILE.qui.artiste : ''; },
              genre: function () { return TOILE.qui ? TOILE.qui.genre : ''; },
              liste: TOILES, visee: toileVisee, ouvrir: function (i) { ouvrirToile(TOILES[i]); }, fermer: fermerToile, vue: function () { return TOILE.vue; } },
-    tele: { etat: function () { return tele.etat; }, ouvrir: openTele, fermer: closeTele, TELE: TELE, MAIN: MAIN, feuille: feuille, pres: nearRemote, surEcran: surEcran, vue: function () { return tele.view; } },
+    tele: { ecran: function () { return { x: TVW.cx, z: TVW.cz, nx: TVW.nx, nz: TVW.nz }; }, etat: function () { return tele.etat; }, ouvrir: openTele, fermer: closeTele, TELE: TELE, MAIN: MAIN, feuille: feuille, pres: nearRemote, surEcran: surEcran, vue: function () { return tele.view; } },
     view: function () { return { x: pos.x, z: pos.z, yaw: yaw, pitch: pitch, drawer: drawerU }; },
     // écart, en pixels, entre la façade du juke-box 3D vue par la caméra et le cadre du mini-jeu
     gap: function () {
