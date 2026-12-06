@@ -69,6 +69,14 @@ a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline
 })();
 </script>
 <script>
+// Tant qu'on est ici, on n'a pas quitté les lieux : la page le note toutes les vingt secondes (au bar, on garde son personnage
+// tant qu'on ne s'absente pas plus de dix minutes).
+(function () {
+  function vu() { try { if (!document.hidden) localStorage.setItem('berao-vu', String(Date.now())); } catch (e) {} }
+  vu(); setInterval(vu, 20000); window.addEventListener('pagehide', vu);
+})();
+</script>
+<script>
 // Le retour au bodega. La page du bar a noté son adresse en partant ; si la page des archives a été affichée
 // à sa place (sans changement de page), il suffit de la recharger.
 (function () {

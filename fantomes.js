@@ -99,7 +99,18 @@ var FANTOMES = (function () {
     var n = ((Math.round(nombre(tete, 0)) % 997) + 997) % 997, x = (n * 2654435761) >>> 0, i = 0;
     return tirerTenue(function () { x = (x ^ (x >>> 15)) * 2246822519 >>> 0; x = (x + 0x9e3779b9 + 31 * i++) >>> 0; return x / 4294967296; });
   }
-  function tenueLocale() {                                              // la sienne, gardée dans ce navigateur (tirée la première fois)
+  // Le personnage (sa tête, sa tenue) reste le même tant qu'on ne s'absente pas plus de dix minutes. « berao-vu » note la dernière
+  // fois qu'on était là, page ouverte et visible ; au-delà de R.absence, la tête et la tenue gardées sont oubliées : nouveau tirage.
+  function present() { try { localStorage.setItem('berao-vu', String(Date.now())); } catch (e) {} }
+  function revenir() {                                                  // à l'arrivée et à chaque connexion : parti trop longtemps ?
+    var v = NaN, absent;
+    try { v = parseInt(localStorage.getItem('berao-vu'), 10); } catch (e) { v = NaN; }
+    absent = !(Date.now() - v <= R.absence * 1000);
+    if (absent) { try { localStorage.removeItem('berao-tete'); localStorage.removeItem('berao-tenue'); } catch (e) {} }
+    present();
+    return absent;
+  }
+  function tenueLocale() {                                              // la sienne, gardée dans ce navigateur (tirée à l'arrivée, ou au retour d'une longue absence)
     var t = null;
     try { t = lireTenue(localStorage.getItem('berao-tenue')); } catch (e) { t = null; }
     if (!t) { t = tirerTenue(); try { localStorage.setItem('berao-tenue', t); } catch (e) {} }
@@ -121,6 +132,7 @@ var FANTOMES = (function () {
   var R = {
     opacite: 0.65,                  // de 0.1 à 0.95 ; se règle aussi dans l'adresse (#fantomes-80)
     veille: 30,                     // secondes d'onglet caché avant de se déconnecter du relais
+    absence: 600,                   // secondes d'absence au-delà desquelles on retire un personnage (tête et tenue) au sort
     max: coarse ? 12 : 20,          // corps affichés au plus : les plus proches du joueur
     fondu: 0.7,                     // secondes, à l'arrivée et au départ
     retard: 0.25,                   // le fantôme met ce temps à rejoindre la dernière position reçue (elles arrivent 5 fois par seconde)
@@ -372,7 +384,8 @@ var FANTOMES = (function () {
   // des nombres vérifiés, un nombre de fantômes plafonné, rien d'autre que des positions.
   var DELAIS = [1, 2, 5, 10, 30, 60, 60, 60, 300];                      // secondes avant de réessayer, d'échec en échec
   var net = { url: '', ws: null, etat: 'ferme', id: null, nom: null, tete: null, tenue: null, essais: 0, attente: 0, envoi: 0, battement: 0,
-              dernier: null, envoyes: 0, recus: 0, pause: false, plein: false, veille: 0, chat: true, expulse: false };
+              dernier: null, envoyes: 0, recus: 0, pause: false, plein: false, veille: 0, chat: true, expulse: false, vu: Date.now() };
+  revenir();                                                            // à l'ouverture de la page
   var ecouteurs = [], muets = {};                                       // le chat : qui écoute (chat.js), qui est masqué (sur cette page seulement)
   function prevenir(m) { for (var i = 0; i < ecouteurs.length; i++) { try { ecouteurs[i](m); } catch (e) {} } }
   function purger() { for (var id in tous) if (id.slice(0, 2) === 'r:') tous[id].part = true; }
@@ -452,6 +465,7 @@ var FANTOMES = (function () {
   }
   function ouvrir() {
     if (!net.url || net.ws || typeof WebSocket === 'undefined') return;
+    revenir();                                                          // plus de dix minutes d'absence (onglet caché, page fermée) : un nouveau personnage
     var ws; net.etat = 'ouvre';
     try { ws = new WebSocket(adresse()); } catch (e) { perdre(); return; }
     net.ws = ws;
@@ -493,6 +507,7 @@ var FANTOMES = (function () {
              k: k, h: (k & 1) ? Math.max(-90, Math.min(90, Math.round((v.pitch || 0) * 180 / Math.PI))) : 0 };
   }
   function relayer(dt) {
+    var h = Date.now(); if (h - net.vu >= 20000) { net.vu = h; present(); }   // « j'y suis » : toutes les vingt secondes d'horloge, tant que la page tourne
     if (!net.url) return;
     if (net.etat === 'attente') { net.attente -= dt; if (net.attente <= 0) ouvrir(); return; }
     if (net.etat !== 'ouvert' || !net.ws || !net.id) return;
@@ -510,9 +525,11 @@ var FANTOMES = (function () {
   // Onglet caché : au bout de trente secondes on se déconnecte (les autres voient le fantôme partir) ; de retour, on se reconnecte.
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', function () {   // il quitte la page : on le dit au relais tout de suite
     var ws = net.ws; if (ws) { try { ws.close(1000, 'parti'); } catch (e) {} }
+    present();                                                          // l'absence se compte à partir de maintenant
   });
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', function () {
     clearTimeout(net.veille);
+    if (document.hidden) present();
     if (document.hidden) net.veille = setTimeout(function () { if (document.hidden && net.ws) { net.pause = true; try { net.ws.close(1000, 'onglet caché'); } catch (e) {} } }, R.veille * 1000);
     else if (net.pause) { net.pause = false; net.essais = 0; if (net.etat === 'attente') net.attente = 0; }
   });
