@@ -1,7 +1,7 @@
 /* fantomes.js : les autres visiteurs du bar, en fantômes (aucune dépendance de plus : il se sert de pnj.js et de la page).
 
    Un fantôme = le PNJ du bar dans sa tenue commune, à 65 % d'opacité (réglage « opacite »), avec une des têtes dessinées par Léo
-   (pnj/tete3.png … tete42.png et leur dos : 28 dans le tirage), tirée au hasard pour chaque visiteur. On le traverse, on ne lui parle pas, le pipi
+   (pnj/tete5.png … tete52.png et leur dos : 29 dans le tirage), tirée au hasard pour chaque visiteur. On le traverse, on ne lui parle pas, le pipi
    ne le touche pas. Il marche là où marche le visiteur, s'assoit sur le siège où il s'assoit, et se tourne là où il regarde : on
    voit sa face quand il regarde vers soi, son dos quand il regarde ailleurs, et de quel côté il est tourné.
 
@@ -36,9 +36,7 @@ var FANTOMES = (function () {
   'use strict';
   // [image, cou, enfonce, grosseur] : les réglages de chaque tête, repris de l'atelier PNJ.
   var TETES = [
-    ['tete3', 0.47, 0.22, 1.25],    // cheveux longs et raides
     ['tete5', 0.40, 0, 1.05],       // casquette, dents en vrac
-    ['tete6', 0.38, 0.22, 1.25],    // cheveux ondulés
     ['tete42', 0.5, 0, 1.1],        // tête carrée, yeux en triangle   (à la place de tete7, le démon : c'est l'amoureux du banc)
     ['tete8', 0.47, 0, 1.05],       // singe
     ['tete9', 0.48, 0.33, 1.35],    // longs cheveux, yeux plissés
@@ -47,23 +45,26 @@ var FANTOMES = (function () {
     ['tete12', 0.45, 0, 1.05],      // bosselé au monocle
     ['tete13', 0.43, 0, 1.1],       // gobelin
     ['tete31', 0.41, 0, 1.2],       // chapeau de champignon, long nez   (à la place de tete14)
-    ['tete15', 0.5, 0.15, 1.3],     // cheveux en bataille, au feutre
     ['tete32', 0.43, 0.05, 1.1],    // fauve au stylo, mèche en spirale   (à la place de tete16)
     ['tete19', 0.5, 0, 1.1],        // gros yeux et cornes
     ['tete20', 0.5, 0.2, 1.25],     // diable aux yeux en croix, langue pendante
     ['tete21', 0.5, 0.03, 1.15],    // capuche, visage noir
     ['tete24', 0.45, 0.03, 1.2],    // rictus, longs cheveux, oreille pointue
-    ['tete29', 0.55, 0, 1.1],       // écailles au stylo violet
-    ['tete30', 0.5, 0, 1.15],       // tigre qui rugit
     ['tete35', 0.43, 0, 1.05],      // gros yeux, bouche béante
     ['tete36', 0.56, 0, 1.2],       // profil sous une frange, oreille pointue
     ['tete37', 0.5, 0, 1.15],       // boule à étoile et grandes dents
-    ['tete38', 0.5, 0, 1.15],       // gobelin à crête
     ['tete39', 0.47, 0, 1.35],      // diable hachuré
     ['tete40', 0.38, 0.1, 1.2],     // grosse chevelure, grosses lèvres
     ['tete41', 0.5, 0, 0.62],       // tête plate à crocs
     ['tete44', 0.55, 0, 0.75],      // gros yeux ronds, langue qui file sur le côté
-    ['tete45', 0.5, 0, 1.1]         // bonnet pointu, gros nez, oreilles carrées
+    ['tete45', 0.5, 0, 1.1],        // bonnet pointu, gros nez, oreilles carrées
+    ['tete46', 0.5, 0, 0.85],       // large, petites oreilles rondes, deux rangées de dents
+    ['tete47', 0.46, 0.1, 1.2],     // carré de cheveux grisés, lunettes, bouche en cœur
+    ['tete48', 0.5, 0, 1.1],        // rond hirsute, gros nez, grand sourire
+    ['tete49', 0.5, 0.12, 1.35],    // cornet à casquette, dents pointues
+    ['tete50', 0.38, 0.12, 1.3],    // menton en pointe, frange en dents de scie
+    ['tete51', 0.47, 0.05, 1.25],   // gribouillé, cheveux en boucles, langue pendante
+    ['tete52', 0.45, 0, 1.15]       // casquette à oreilles, grande mâchoire
   ];
   // Les tenues : un haut, un bas, une coiffe (ou rien), tirés au hasard à la première visite. [face, dos, capuche, mains]
   // capuche : la part haute de l'image qui monte derrière la tête ; mains : où elles flottent (1 = comme avec un t-shirt).
@@ -83,7 +84,7 @@ var FANTOMES = (function () {
     coiffes: [null, ['pnj-casquette-trucker', 'pnj-casquette-trucker-dos', { largeur: 0.8, hauteur: 0.5, front: 0.34 }]],   // sa boîte sur la tête : au-dessus des yeux
     chance: { short: 0.4, coiffe: 0.3 },
     // les têtes qui peuvent porter une casquette (pas de cornes, de capuche, de voile, de casquette déjà dessinée...)
-    casquables: ['tete3', 'tete6', 'tete8', 'tete9', 'tete10', 'tete11', 'tete12', 'tete13', 'tete24', 'tete42']
+    casquables: ['tete8', 'tete9', 'tete10', 'tete11', 'tete12', 'tete13', 'tete24', 'tete42']
   };
   function lireTenue(v) {                                               // "h.b.c" ramené aux listes, ou null
     var m = typeof v === 'string' && /^(\d{1,2})\.(\d{1,2})\.(\d{1,2})$/.exec(v);
