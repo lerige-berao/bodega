@@ -453,6 +453,37 @@ var PNJ = (function () {
     return { parties: P, c: f.c, l: f.l, h: f.h, part: f.part, ourlet: f.ourlet, demiTshirt: f.demiTshirt };
   }
 
+  /* ---------- La réserve : les toiles composées, gardées ----------
+     Composer un corps coûte cher sur un téléphone (des dizaines de toiles, des lectures de pixels). Un même personnage — mêmes images,
+     mêmes réglages — dans une même pose n'est donc composé qu'une fois : les PNJ qui lui ressemblent, et lui-même quand il se rassoit
+     ou se relève, reprennent ces toiles. La clé contient tout ce que lisent composer, composerMain et les mains jointes. Les images
+     passées autrement que par leur nom (un <img>, un <canvas>) ne sont pas gardées. Au-delà de MAX_COMPOSES, la plus ancienne s'en va. */
+  var COMPOSES = {}, FILE_COMPOSES = [], MAX_COMPOSES = 160, compositions = 0;
+  function cleCompo(vet, o) {
+    var s = '', i, v;
+    for (i = 0; i < CALQUES.length; i++) { v = vet[CALQUES[i]]; if (v && typeof v !== 'string') return null; s += (v || '') + '\n'; }
+    return s + JSON.stringify([o.pose, o.taille, o.grain, o.grosseur, o.capuche || 0, o.enfonce, o.cou, o.ecart, o.couleurs, o.proportions, o.recouvrement,
+                               o.assis, o.accessoires, o.tabouret, o.mains.taille, o.mains.jointes]);
+  }
+  function composition(calques, vet, o) {
+    var cle = cleCompo(vet, o), C = cle ? COMPOSES[cle] : null;
+    if (C) return C;
+    compositions++;
+    C = { r: composerCorps(calques, o), main: null, joint: null };
+    if (calques.main) {                                                 // les mains : même grain, même finition que le corps
+      C.main = composerMain(calques.main, calques.paume, o.mains.taille * C.r.part, o);
+      if (calques.mainsJointes) {
+        var qj = calques.mainsJointes, hj = Math.max(4, Math.round(o.mains.jointes.taille * C.main.h * o.grain)), lj = Math.max(2, Math.round(hj * qj.w / qj.h));
+        var cj = toile(lj, hj), gj = cj.getContext('2d');
+        gj.imageSmoothingEnabled = true; gj.drawImage(reduire(qj.c, lj), 0, 0, lj, hj);
+        finir(cj, o.couleurs);
+        C.joint = { c: cj, l: lj / o.grain, h: hj / o.grain };
+      }
+    }
+    if (cle) { COMPOSES[cle] = C; FILE_COMPOSES.push(cle); if (FILE_COMPOSES.length > MAX_COMPOSES) delete COMPOSES[FILE_COMPOSES.shift()]; }
+    return C;
+  }
+
   /* ---------- Voix : un marmonnement de Danois bourré, fabriqué par le navigateur ----------
      Rien n'est dit : c'est une suite de syllabes inventées avec ce qui fait sonner le danois.
        - beaucoup de voyelles arrondies (ø, å, æ) et de e avalés
@@ -857,7 +888,7 @@ var PNJ = (function () {
         charger(vet[nom], function (q) {
           calques[nom] = q;
           if (--reste || tirage !== etat.tirage) return;
-          var r = composerCorps(calques, o);
+          var C = composition(calques, vet, o), r = C.r;                // les toiles : déjà faites pour ce personnage dans cette pose, ou composées maintenant
           ['bas', 'torse', 'tete', 'cuisses'].forEach(function (nom) {
             var m = morceaux[nom], q = r.parties[nom], ancienne = m.material.map;
             if (!q) { m.visible = false; return; }                     // pas de cuisses à part, debout ou assis sur une chaise
@@ -876,19 +907,16 @@ var PNJ = (function () {
           etat.socle = o.pose === 'assis' ? o.siege - o.assis.descend : o.pose === 'tabouret' ? o.siege + o.tabouret.monte - r.ourlet : 0;
           corps.position.y = etat.socle;
           pnj.largeur = r.l; pnj.hauteur = r.h; pnj.toile = r.c;
-          if (calques.main) {                                           // les mains : même grain, même finition que le corps
-            var M = o.mains, rm = composerMain(calques.main, calques.paume, M.taille * r.part, o), vieille = matMain.map;
+          if (C.main) {                                                 // les mains : même grain, même finition que le corps
+            var M = o.mains, rm = C.main, vieille = matMain.map;
             matMain.map = texture(rm.c); vieille.dispose();
             attache = { l: rm.l, h: rm.h, x: r.demiTshirt * M.ecart + rm.l * 0.2, y: r.ourlet + rm.h * M.hauteur };
             pnj.toileMains = rm.c;
           } else { attache = null; pnj.toileMains = null; }
-          if (calques.mainsJointes && attache) {
-            var qj = calques.mainsJointes, hj = Math.max(4, Math.round(o.mains.jointes.taille * attache.h * o.grain)), lj = Math.max(2, Math.round(hj * qj.w / qj.h));
-            var cj = toile(lj, hj), gj0 = cj.getContext('2d'), vieuxJ = joint.material.map;
-            gj0.imageSmoothingEnabled = true; gj0.drawImage(reduire(qj.c, lj), 0, 0, lj, hj);
-            finir(cj, o.couleurs);
-            joint.material.map = texture(cj); vieuxJ.dispose();
-            jointes = { l: lj / o.grain, h: hj / o.grain };
+          if (C.joint && attache) {
+            var vieuxJ = joint.material.map;
+            joint.material.map = texture(C.joint.c); vieuxJ.dispose();
+            jointes = { l: C.joint.l, h: C.joint.h };
           } else { jointes = null; joint.visible = false; }
           mains.forEach(function (m) { m.plan.visible = !!attache; if (attache) m.plan.scale.set(-m.cote * attache.l, attache.h, 1); });   // à gauche l'image telle quelle, à droite son miroir
           if (pnj.pret) pnj.pret(pnj);
@@ -945,6 +973,9 @@ var PNJ = (function () {
         return pnj;
       },
       fantome: function () { return spectre; },
+      // Rangé : il ne se voit plus et ne bouge plus, mais il garde son corps et ses textures ; cacher(false) le ressort tel quel.
+      cacher: function (oui) { etat.cache = !!oui; groupe.visible = !etat.cache; return pnj; },
+      cache: function () { return !!etat.cache; },
       // Fantôme : le rang de dessin de ses morceaux, de l'avant vers l'arrière. Les mains flottent devant le corps, la tête passe
       // devant le t-shirt ; debout le pantalon est derrière le t-shirt, assis il est devant ; perché, les cuisses partent vers le
       // comptoir : devant le buste si le joueur est de ce côté-là, derrière sinon.
@@ -1078,6 +1109,7 @@ var PNJ = (function () {
         if (col) { i = colliders.indexOf(col); if (i >= 0) colliders.splice(i, 1); }
       },
       _maj: function (dt) {
+        if (etat.cache) return;                                         // rangé : rien à animer
         var gp = groupe.position;
         if (etat.attente > 0) { etat.attente -= dt; if (etat.attente <= 0 && etat.file) etat.cible = etat.file[etat.rang]; }
         if (etat.cible) {
@@ -1383,13 +1415,14 @@ var PNJ = (function () {
       GEO_MAIN.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
     },
     creer: creer,
+    reserve: function () { return { composes: compositions, gardes: FILE_COMPOSES.length, max: MAX_COMPOSES }; },   // combien de corps composés, combien de toiles gardées
     maj: function (dt) {
       if (!(dt > 0)) dt = 0;                                            // un pas de temps nul, négatif ou invalide ne fait rien bouger
       horloge += dt; for (var i = 0; i < tous.length; i++) tous[i]._maj(dt);
       // Les fantômes : après tout le décor (rangs 10 à 20 : avant la main du joueur devant la télé, qui commence à 20), du plus
       // proche du joueur au plus lointain. Un fantôme en cache donc un autre au lieu de s'y mêler, et aucun morceau n'est peint deux fois.
       var spectres = null, k;
-      for (i = 0; i < tous.length; i++) if (tous[i].fantome()) (spectres || (spectres = [])).push(tous[i]);
+      for (i = 0; i < tous.length; i++) if (tous[i].fantome() && !tous[i].cache()) (spectres || (spectres = [])).push(tous[i]);
       if (spectres) {
         if (camera) {
           for (k = 0; k < spectres.length; k++) { var gp = spectres[k].groupe.position, dx = camera.position.x - gp.x, dz = camera.position.z - gp.z; spectres[k]._loin = dx * dx + dz * dz; }

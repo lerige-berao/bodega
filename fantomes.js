@@ -134,7 +134,7 @@ var FANTOMES = (function () {
     opacite: 0.65,                  // de 0.1 à 0.95 ; se règle aussi dans l'adresse (#fantomes-80)
     veille: 30,                     // secondes d'onglet caché avant de se déconnecter du relais
     absence: 600,                   // secondes d'absence au-delà desquelles on retire un personnage (tête et tenue) au sort
-    max: coarse ? 12 : 20,          // corps affichés au plus : les plus proches du joueur
+    max: coarse ? 12 : 20,          // corps affichés au plus : les plus proches du joueur (les autres gardent le leur, rangé)
     fondu: 0.7,                     // secondes, à l'arrivée et au départ
     retard: 0.25,                   // le fantôme met ce temps à rejoindre la dernière position reçue (elles arrivent 5 fois par seconde)
     saut: 3,                        // au-delà (mètres) il ne court pas à travers le bar : il est déplacé d'un coup
@@ -156,8 +156,8 @@ var FANTOMES = (function () {
                  k: Math.round(nombre(e.k, 0)) & 255, h: nombre(e.h, 0), jet: vieux ? vieux.jet : null, vise: vieux ? vieux.vise : null,
                  nom: propre(e.nom) || (vieux ? vieux.nom : ''), etiq: vieux ? vieux.etiq : null,
                  pnj: vieux ? vieux.pnj : null, voile: vieux ? vieux.voile : 0, pose: vieux ? vieux.pose : 0, cap: vieux ? vieux.cap : 0,
-                 elu: false, part: false, neuf: true, loin: 0 };
-    if (vieux && (vieux.tete !== tous[id].tete || vieux.tenue !== tous[id].tenue) && vieux.pnj) { oterEtiquette(tous[id]); oterBulle(vieux); vieux.pnj.retirer(); tous[id].pnj = null; tous[id].voile = 0; tous[id].pose = 0; }
+                 elu: false, part: false, neuf: true, loin: 0, range: vieux ? !!vieux.range : false };
+    if (vieux && (vieux.tete !== tous[id].tete || vieux.tenue !== tous[id].tenue) && vieux.pnj) { oterEtiquette(tous[id]); oterBulle(vieux); vieux.pnj.retirer(); tous[id].pnj = null; tous[id].voile = 0; tous[id].pose = 0; tous[id].range = false; }
     tri = 0;
     return api;
   }
@@ -187,6 +187,12 @@ var FANTOMES = (function () {
                           tete: t[0] + '.png', teteDos: t[0] + '-dos.png', cou: t[1], enfonce: t[2], grosseur: t[3] }, f.tenue, f.tete));
     f.pnj.voile(f.voile); f.pose = 0;
     if (siege(f)) poser(f, siege(f));
+  }
+  // Rangé : son corps reste fabriqué mais ne se voit plus et ne bouge plus. Ressorti : il reparaît là où le visiteur en est maintenant.
+  function ranger(f) { oterBulle(f); f.pnj.cacher(true); f.range = true; }   // son étiquette, accrochée à son corps, est rangée avec lui
+  function ressortir(f) {
+    f.pnj.cacher(false); f.range = false; f.neuf = true;
+    if (!siege(f) && !f.pose) { f.pnj.arreter(); f.pnj.placer(f.x, f.z); }   // debout : d'un coup à sa place (assis ou relevé entre-temps : animer s'en charge)
   }
   function taille(pose) { var t = B.pnjTaille || {}; return pose === 'tabouret' ? t.perche || 1.5 : pose === 'assis' ? t.assis || 1.5 : t.debout || 1.85; }
   function poser(f, S) {                                                // assis : sur le siège, tourné comme le siège, à la taille des PNJ assis du bar
@@ -231,7 +237,7 @@ var FANTOMES = (function () {
     }
     if (!f.jet) return;
     if (!veut && f.jet.repos()) return;                                  // plus rien ne coule ni ne sèche : on n'y touche pas
-    var q = f.pnj ? f.pnj.position() : [f.x, f.z], v = f.vise, k = Math.min(1, dt * 12);
+    var q = (f.pnj && !f.range) ? f.pnj.position() : [f.x, f.z], v = f.vise, k = Math.min(1, dt * 12);
     v.x = q[0]; v.z = q[1]; v.yaw += Math.atan2(Math.sin(f.a - v.yaw), Math.cos(f.a - v.yaw)) * k; v.pitch += (f.h - v.pitch) * k;
     if (veut) f.jet.ouvrir(); else if (f.jet.ouvert()) f.jet.fermer();
     f.jet.maj(dt, v);
@@ -367,14 +373,18 @@ var FANTOMES = (function () {
     for (id in tous) {
       f = tous[id]; cible = (f.part || !f.elu) ? 0 : 1;
       if (!f.pnj && cible && !neuf) { incarner(f); neuf = true; }       // un corps de plus par image, pas davantage : fabriquer ses textures prend quelques millisecondes
+      else if (f.pnj && f.range && cible) ressortir(f);                 // il redevient proche : son corps, gardé, reparaît
       arroser(f, dt); trinquer(f);
-      if (f.pnj) {
+      if (f.pnj && !f.range) {
         if (!f.part) animer(f);
         f.voile += Math.max(-pas, Math.min(pas, cible - f.voile));
         f.pnj.voile(f.voile);
         etiqueter(f); bullifier(f, dt);
-        if (!cible && f.voile <= 0) { oterBulle(f); oterEtiquette(f); f.pnj.retirer(); f.pnj = null; f.pose = 0; }
-      }
+        if (!cible && f.voile <= 0) {
+          if (f.part) { oterBulle(f); oterEtiquette(f); f.pnj.retirer(); f.pnj = null; f.pose = 0; }   // il a quitté le bar : son corps est détruit
+          else ranger(f);                                               // il s'est seulement éloigné : son corps est rangé
+        }
+      } else if (f.pnj && f.part) { f.pnj.retirer(); f.pnj = null; f.pose = 0; f.range = false; }      // parti pendant qu'il était rangé
       if (f.part && !f.pnj) { lacher(f); delete tous[id]; }
     }
     finirJets(dt);
@@ -710,8 +720,8 @@ var FANTOMES = (function () {
     liste: function () {
       var l = [], id, f, q;
       for (id in tous) {
-        f = tous[id]; q = f.pnj ? f.pnj.position() : null;
-        l.push({ id: id, nom: f.nom || null, bulle: f.bulle ? { txt: f.bulle.txt, visible: !!(f.bulle.mesh && f.bulle.mesh.visible), y: f.bulle.mesh ? f.bulle.mesh.position.y : null } : null, etiquette: f.etiq ? { nom: f.etiq.nom, visible: f.etiq.m.visible, y: f.etiq.m.position.y, opacite: f.etiq.m.material.opacity } : null, tete: TETES[f.tete][0], tenue: f.tenue, habits: f.pnj ? { tshirt: f.pnj.tenue.tshirt, pantalon: f.pnj.tenue.pantalon, casquette: f.pnj.tenue.casquette || null, capuche: f.pnj.options.capuche } : null, x: f.x, z: f.z, a: f.a, s: f.s, k: f.k, h: f.h, jet: f.jet ? (f.jet.ouvert() ? 'coule' : f.jet.repos() ? 'repos' : 'finit') : null, boit: !!(f.pnj && f.pnj.boit && f.pnj.boit()), corps: !!f.pnj, voile: f.voile, part: f.part, elu: f.elu,
+        f = tous[id]; q = (f.pnj && !f.range) ? f.pnj.position() : null;
+        l.push({ id: id, nom: f.nom || null, bulle: f.bulle ? { txt: f.bulle.txt, visible: !!(f.bulle.mesh && f.bulle.mesh.visible), y: f.bulle.mesh ? f.bulle.mesh.position.y : null } : null, etiquette: f.etiq ? { nom: f.etiq.nom, visible: f.etiq.m.visible, y: f.etiq.m.position.y, opacite: f.etiq.m.material.opacity } : null, tete: TETES[f.tete][0], tenue: f.tenue, habits: f.pnj ? { tshirt: f.pnj.tenue.tshirt, pantalon: f.pnj.tenue.pantalon, casquette: f.pnj.tenue.casquette || null, capuche: f.pnj.options.capuche } : null, x: f.x, z: f.z, a: f.a, s: f.s, k: f.k, h: f.h, jet: f.jet ? (f.jet.ouvert() ? 'coule' : f.jet.repos() ? 'repos' : 'finit') : null, boit: !!(f.pnj && f.pnj.boit && f.pnj.boit()), corps: !!f.pnj && !f.range, range: !!(f.pnj && f.range), voile: f.voile, part: f.part, elu: f.elu,
                  px: q ? q[0] : null, pz: q ? q[1] : null, pose: f.pnj ? f.pnj.options.pose : null, marche: f.pnj ? f.pnj.enMarche() : false });
       }
       return l;
